@@ -7,8 +7,19 @@ import { Product } from '@/types/product'
 import { clsx } from 'clsx'
 
 export function ProductActions({ product }: { product: Product }) {
+    const [status, setStatus] = useState<'idle' | 'adding' | 'success'>('idle')
     const [selectedSize, setSelectedSize] = useState<string | null>(null)
     const { addItem } = useCart()
+
+    const handleAdd = async () => {
+        if (!selectedSize) return
+
+        setStatus('adding')
+        await addItem(product, selectedSize)
+        setStatus('success')
+
+        setTimeout(() => setStatus('idle'), 2000)
+    }
 
     return (
         <div className="space-y-8">
@@ -39,19 +50,27 @@ export function ProductActions({ product }: { product: Product }) {
             {/* Actions */}
             <div className="grid grid-cols-[1fr_auto] gap-4 mb-8">
                 <button
-                    onClick={() => selectedSize && addItem(product, selectedSize)}
-                    disabled={!selectedSize}
+                    onClick={handleAdd}
+                    disabled={!selectedSize || status !== 'idle'}
                     className={clsx(
-                        "h-14 font-bold rounded-lg transition-all flex items-center justify-center gap-2 text-lg shadow-lg cursor-pointer",
-                        selectedSize
-                            ? "bg-primary text-primary-foreground shadow-primary/20 hover:opacity-90"
-                            : "bg-secondary text-muted-foreground cursor-not-allowed opacity-50"
+                        "h-14 font-bold rounded-lg transition-all flex items-center justify-center gap-2 text-lg shadow-lg cursor-pointer min-w-[200px]",
+                        selectedSize && status === 'idle'
+                            ? "bg-primary text-primary-foreground shadow-primary/20 hover:opacity-90 active:scale-95"
+                            : status === 'success'
+                                ? "bg-green-600 text-white"
+                                : "bg-secondary text-muted-foreground opacity-50 cursor-not-allowed"
                     )}
                 >
-                    <ShoppingBag size={22} /> {selectedSize ? 'Add to Cart' : 'Select a size'}
+                    {status === 'idle' && (
+                        <>
+                            <ShoppingBag size={22} /> {selectedSize ? 'Add to Cart' : 'Select a size'}
+                        </>
+                    )}
+                    {status === 'adding' && <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+                    {status === 'success' && 'Product Added!'}
                 </button>
-                <button className="h-14 w-14 border border-border rounded-lg flex items-center justify-center hover:bg-secondary transition-colors cursor-pointer">
-                    <Heart size={22} />
+                <button className="h-14 w-14 border border-border rounded-lg flex items-center justify-center hover:bg-secondary transition-colors cursor-pointer group">
+                    <Heart size={22} className="group-hover:fill-red-500 group-hover:text-red-500 transition-colors" />
                 </button>
             </div>
         </div>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useCart } from '@/context/cart-context'
 import { Check, Truck, CreditCard, ChevronRight, ArrowLeft, Loader2 } from 'lucide-react'
@@ -8,28 +8,83 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { clsx } from 'clsx'
 import Image from 'next/image'
+import { createClient } from '@/utils/supabase/client'
 
 type Step = 'shipping' | 'payment' | 'confirmation'
 
 export default function CheckoutPage() {
-    const { items, total } = useCart()
+    const { items, total, clearCart } = useCart()
     const [step, setStep] = useState<Step>('shipping')
     const [isProcessing, setIsProcessing] = useState(false)
+    const [shippingData, setShippingData] = useState({
+        firstName: '',
+        lastName: '',
+        address: '',
+        city: '',
+        postalCode: '',
+        phone: ''
+    })
+    const [paymentMethod, setPaymentMethod] = useState('Cash on Delivery (COD)')
     const router = useRouter()
+    const supabase = createClient()
 
     const steps = [
-        { id: 'shipping', label: 'Shipping', icon: Truck },
-        { id: 'payment', label: 'Payment', icon: CreditCard },
-        { id: 'confirmation', label: 'Review', icon: Check },
+        { id: 'shipping' as const, label: 'Shipping', icon: Truck },
+        { id: 'payment' as const, label: 'Payment', icon: CreditCard },
+        { id: 'confirmation' as const, label: 'Review', icon: Check },
     ]
 
     const handlePlaceOrder = async () => {
         setIsProcessing(true)
-        // Simulate API call
-        setTimeout(() => {
-            setIsProcessing(false)
+
+        try {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (!user) {
+                router.push('/login')
+                return
+            }
+
+            // 1. Create Order
+            const { data: order, error: orderError } = await supabase
+                .from('orders')
+                .insert({
+                    user_id: user.id,
+                    total_amount: total,
+                    shipping_address: shippingData,
+                    payment_method: paymentMethod,
+                    status: 'pending',
+                    payment_status: 'unpaid'
+                })
+                .select()
+                .single()
+
+            if (orderError) throw orderError
+
+            // 2. Create Order Items
+            const orderItems = items.map(item => ({
+                order_id: order.id,
+                product_id: item.product_id,
+                quantity: item.quantity,
+                price: item.product.sale_price || item.product.price,
+                size: item.size
+            }))
+
+            const { error: itemsError } = await supabase
+                .from('order_items')
+                .insert(orderItems)
+
+            if (itemsError) throw itemsError
+
+            // 3. Clear Cart
+            await clearCart()
+
             setStep('confirmation')
-        }, 2000)
+        } catch (error) {
+            console.error('Error placing order:', error)
+            alert('Failed to place order. Please try again.')
+        } finally {
+            setIsProcessing(false)
+        }
     }
 
     if (items.length === 0 && step !== 'confirmation') {
@@ -103,23 +158,53 @@ export default function CheckoutPage() {
                                     <div className="grid grid-cols-2 gap-4">
                                         <div className="col-span-2 md:col-span-1">
                                             <label className="block text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">First Name</label>
-                                            <input type="text" className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all" />
+                                            <input
+                                                type="text"
+                                                required
+                                                value={shippingData.firstName}
+                                                onChange={(e) => setShippingData({ ...shippingData, firstName: e.target.value })}
+                                                className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all"
+                                            />
                                         </div>
                                         <div className="col-span-2 md:col-span-1">
                                             <label className="block text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">Last Name</label>
-                                            <input type="text" className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all" />
+                                            <input
+                                                type="text"
+                                                required
+                                                value={shippingData.lastName}
+                                                onChange={(e) => setShippingData({ ...shippingData, lastName: e.target.value })}
+                                                className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all"
+                                            />
                                         </div>
                                         <div className="col-span-2">
                                             <label className="block text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">Address</label>
-                                            <input type="text" className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all" />
+                                            <input
+                                                type="text"
+                                                required
+                                                value={shippingData.address}
+                                                onChange={(e) => setShippingData({ ...shippingData, address: e.target.value })}
+                                                className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all"
+                                            />
                                         </div>
                                         <div className="col-span-2 md:col-span-1">
                                             <label className="block text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">City</label>
-                                            <input type="text" className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all" />
+                                            <input
+                                                type="text"
+                                                required
+                                                value={shippingData.city}
+                                                onChange={(e) => setShippingData({ ...shippingData, city: e.target.value })}
+                                                className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all"
+                                            />
                                         </div>
                                         <div className="col-span-2 md:col-span-1">
                                             <label className="block text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">Postal Code</label>
-                                            <input type="text" className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all" />
+                                            <input
+                                                type="text"
+                                                required
+                                                value={shippingData.postalCode}
+                                                onChange={(e) => setShippingData({ ...shippingData, postalCode: e.target.value })}
+                                                className="w-full bg-secondary border border-border rounded-lg p-3 outline-none focus:ring-2 focus:ring-primary transition-all"
+                                            />
                                         </div>
                                     </div>
                                 </div>
@@ -145,7 +230,13 @@ export default function CheckoutPage() {
                                     <div className="space-y-4">
                                         {['Cash on Delivery (COD)', 'UPI (GPay, PhonePe)', 'Bank Transfer'].map((method) => (
                                             <label key={method} className="flex items-center gap-4 p-4 border border-border rounded-xl cursor-pointer hover:bg-secondary/50 transition-colors">
-                                                <input type="radio" name="payment" defaultChecked={method === 'Cash on Delivery (COD)'} className="accent-primary w-5 h-5" />
+                                                <input
+                                                    type="radio"
+                                                    name="payment"
+                                                    checked={paymentMethod === method}
+                                                    onChange={() => setPaymentMethod(method)}
+                                                    className="accent-primary w-5 h-5"
+                                                />
                                                 <span className="font-bold flex-1">{method}</span>
                                             </label>
                                         ))}

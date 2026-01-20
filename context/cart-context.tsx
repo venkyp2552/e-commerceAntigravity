@@ -22,6 +22,7 @@ type CartContextType = {
     isOpen: boolean
     setIsOpen: (isOpen: boolean) => void
     refreshCart: () => Promise<void>
+    clearCart: () => Promise<void>
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined)
@@ -52,6 +53,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                 .eq('cart_id', cart.id)
 
             setItems(cartItems || [])
+        }
+    }
+
+    const clearCart = async () => {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) return
+
+        const { data: cart } = await supabase
+            .from('carts')
+            .select('id')
+            .eq('user_id', user.id)
+            .single()
+
+        if (cart) {
+            await supabase
+                .from('cart_items')
+                .delete()
+                .eq('cart_id', cart.id)
+
+            await refreshCart()
         }
     }
 
@@ -143,7 +164,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             itemCount,
             isOpen,
             setIsOpen,
-            refreshCart
+            refreshCart,
+            clearCart
         }}>
             {children}
         </CartContext.Provider>
